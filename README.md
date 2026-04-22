@@ -2,16 +2,19 @@
 
 Production-oriented conversational AI agent for the fictional AutoStream SaaS product. This implementation is a true agentic workflow (not a static chatbot): it classifies intent with an LLM, uses FAISS-backed RAG for grounded answers, maintains state across turns, and executes a lead-capture tool only when all required data is complete.
 
+> **LLM**: Gemini 2.5 Flash  |  **Embeddings**: Gemini Embedding (models/embedding-001)  |  **Framework**: LangGraph
+
 ## Features
 
 - LLM-based intent classification into exactly one label: `greeting`, `product_query`, or `high_intent`
-- RAG pipeline over a local knowledge base (`knowledge/autostream.json`) using Google embeddings + FAISS
+- RAG pipeline over a local knowledge base (`knowledge/autostream.json`) using Gemini embeddings + FAISS
 - Strict grounded answering with fallback response:
   - `I don't have information on that.` when no relevant context is found
 - Stateful multi-turn conversation via LangGraph + memory checkpointing
 - Controlled lead qualification flow with dynamic missing-field detection
 - Tool execution guardrails to avoid premature lead capture
-- Defensive error handling (`try/except`) in all workflow nodes
+- Defensive error handling (`try/except`) with automatic retry and rate-limit back-off for the Gemini API
+- Built-in fix for OpenMP Windows conflicts with FAISS (`KMP_DUPLICATE_LIB_OK=TRUE`)
 
 ## Project Structure
 
@@ -37,17 +40,19 @@ project/
 |   |-- llm.py
 |
 |-- requirements.txt
+|-- pyproject.toml
 |-- .env.example
 |-- README.md
 ```
 
 ## Setup
 
-1. Create and activate a virtual environment.
-2. Install dependencies:
+1. Create and activate a virtual environment. (Python 3.13+)
+2. Install dependencies via `pip` utilizing the `pyproject.toml` or `requirements.txt`:
 
 ```bash
 pip install -r requirements.txt
+# or via pip install .
 ```
 
 3. Create `.env` from `.env.example` and add your Gemini key:
@@ -58,20 +63,27 @@ GOOGLE_API_KEY=your_google_api_key_here
 
 ## How To Run
 
+**Scripted demo** (runs through a fixed conversation):
 ```bash
 python main.py
 ```
+> **Note**: The scripted demo includes strict `time.sleep(20)` delays between prompts to carefully respect the free-tier API rate limits (5 Requests Per Minute) of `gemini-2.5-flash`.
 
-`main.py` runs a full scripted demo without code changes, including:
+**Interactive chat** (talk to the agent yourself):
+```bash
+python main.py --interactive
+```
+
+The scripted demo exercises the full workflow:
 - pricing query
 - RAG grounded answer
 - intent shift to high intent
-- progressive lead detail collection
-- final tool execution
+- progressive lead detail collection (name → email → platform)
+- final tool execution (`mock_lead_capture`)
 
 ## Architecture (LangGraph) ~200 words
 
-This system is modeled as a directed state graph where each node performs one specialized responsibility and returns a partial state update. The `Input` node appends the incoming user message to conversation history and resets per-turn transient values. The `Intent Classifier` node uses Gemini 1.5 Flash with a constrained prompt to output exactly one of three labels. Routing then branches deterministically: `product_query` goes to RAG retrieval, `greeting` goes directly to response generation, and `high_intent` enters lead management. 
+This system is modeled as a directed state graph where each node performs one specialized responsibility and returns a partial state update. The `Input` node appends the incoming user message to conversation history and resets per-turn transient values. The `Intent Classifier` node uses Gemini 2.5 Flash with a constrained prompt to output exactly one of three labels. Routing then branches deterministically: `product_query` goes to RAG retrieval, `greeting` goes directly to response generation, and `high_intent` enters lead management. 
 
 The `RAG Retrieval` node queries a FAISS index populated from local AutoStream pricing and policy documents. Retrieval is followed by an LLM-based relevance gate to reduce off-topic grounding. The `Response Generator` node uses a strict context-only prompt for product answers to minimize hallucination; if context is absent or irrelevant, it returns the mandated fallback sentence. 
 

@@ -6,6 +6,7 @@ from typing import Dict, List
 from langchain_core.prompts import ChatPromptTemplate
 
 from agent.state import AgentState, IntentLabel
+from utils.llm import invoke_with_retry
 
 LOGGER = logging.getLogger(__name__)
 ALLOWED_INTENTS = {"greeting", "product_query", "high_intent"}
@@ -55,12 +56,13 @@ def build_intent_node(llm):
 
     def intent_node(state: AgentState) -> AgentState:
         try:
-            result = llm.invoke(
+            result = invoke_with_retry(
+                llm,
                 INTENT_PROMPT.format(
                     history=_history_to_text(state.get("conversation_history", [])),
                     lead_in_progress=bool(state.get("lead_in_progress")),
                     message=state.get("user_message", ""),
-                )
+                ),
             )
             intent = _normalize_intent(str(result.content))
             return {"intent": intent, "error": None}

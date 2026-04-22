@@ -6,6 +6,7 @@ from typing import Dict, List
 from langchain_core.prompts import ChatPromptTemplate
 
 from agent.state import AgentState
+from utils.llm import invoke_with_retry
 
 LOGGER = logging.getLogger(__name__)
 
@@ -74,22 +75,24 @@ def build_response_node(llm):
                     message = "I don't have information on that."
                 else:
                     context_blob = "\n\n".join(contexts)
-                    response = llm.invoke(
+                    response = invoke_with_retry(
+                        llm,
                         PRODUCT_RESPONSE_PROMPT.format(
                             context=context_blob,
                             question=state.get("user_message", ""),
-                        )
+                        ),
                     )
                     message = str(response.content).strip() or "I don't have information on that."
             elif state.get("intent") == "high_intent" or state.get("lead_in_progress"):
                 missing_field = state.get("missing_field")
                 message = _lead_followup_prompt(str(missing_field))
             else:
-                response = llm.invoke(
+                response = invoke_with_retry(
+                    llm,
                     GREETING_PROMPT.format(
                         history=_history_to_text(state.get("conversation_history", [])),
                         message=state.get("user_message", ""),
-                    )
+                    ),
                 )
                 message = str(response.content).strip()
 

@@ -31,7 +31,10 @@ class KnowledgeBaseRetriever:
         splitter = RecursiveCharacterTextSplitter(chunk_size=220, chunk_overlap=40)
         chunks = splitter.split_documents(docs)
 
-        embeddings = GoogleGenerativeAIEmbeddings(model="models/embedding-001")
+        embeddings = GoogleGenerativeAIEmbeddings(
+            model="models/gemini-embedding-001",
+            task_type="retrieval_document",
+        )
         return FAISS.from_documents(chunks, embeddings)
 
     @staticmethod

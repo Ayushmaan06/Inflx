@@ -7,6 +7,7 @@ from langchain_core.prompts import ChatPromptTemplate
 
 from agent.state import AgentState
 from utils.embeddings import KnowledgeBaseRetriever
+from utils.llm import invoke_with_retry
 
 LOGGER = logging.getLogger(__name__)
 
@@ -38,8 +39,9 @@ def build_rag_node(retriever: KnowledgeBaseRetriever, llm):
             contexts: List[str] = [doc.page_content for doc, _ in results]
             context_blob = "\n\n".join(contexts)
 
-            relevance = llm.invoke(
-                RELEVANCE_PROMPT.format(query=query, context=context_blob)
+            relevance = invoke_with_retry(
+                llm,
+                RELEVANCE_PROMPT.format(query=query, context=context_blob),
             ).content
             verdict = str(relevance).strip().lower().split()[0]
 
